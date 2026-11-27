@@ -1,0 +1,52 @@
+from pathlib import Path
+from pylens.analyzer import ProjectAnalyzer
+from pylens.cli import main
+
+
+def test_detects_mutable_default_and_bare_except(tmp_path: Path):
+    sample = tmp_path / "bad_code.py"
+    sample.write_text(
+        """
+def risky(items=[]):
+    try:
+        return items[0]
+    except:
+        return None
+""",
+        encoding="utf-8",
+    )
+
+    reports = ProjectAnalyzer(complexity_threshold=5).analyze_path(tmp_path)
+    assert len(reports) == 1
+    rules = {issue.rule for issue in reports[0].issues}
+    assert "PL003" in rules
+    assert "PL004" in rules
+
+
+def test_complexity_threshold(tmp_path: Path):
+    sample = tmp_path / "complex.py"
+    sample.write_text(
+        """
+def branching(x):
+    if x == 1:
+        return 1
+    elif x == 2:
+        return 2
+    elif x == 3:
+        return 3
+    elif x == 4:
+        return 4
+    return 0
+""",
+        encoding="utf-8",
+    )
+
+    reports = ProjectAnalyzer(complexity_threshold=3).analyze_path(tmp_path)
+    assert any(i.rule == "PL001" for i in reports[0].issues)
+
+
+def test_cli_fail_on_issue_exit_code(tmp_path: Path):
+    sample = tmp_path / "clean.py"
+    sample.write_text("def add(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
+
+    assert main([str(tmp_path), "--fail-on-issue"]) == 0
